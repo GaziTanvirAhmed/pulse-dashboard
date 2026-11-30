@@ -1,0 +1,188 @@
+// Demo data for the dashboard. Everything is generated from a seeded random
+// generator, so the numbers look realistic and stay the same on every reload.
+
+function mulberry32(seed) {
+  return function () {
+    seed |= 0
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const DAY = 86_400_000
+const TOTAL_DAYS = 730
+
+export const CHANNELS = [
+  { key: 'online', label: 'Online store' },
+  { key: 'marketplace', label: 'Marketplace' },
+  { key: 'retail', label: 'Retail POS' },
+]
+
+export const RANGES = [
+  { key: '7d', label: '7D', days: 7, bucket: 'day' },
+  { key: '30d', label: '30D', days: 30, bucket: 'day' },
+  { key: '90d', label: '90D', days: 91, bucket: 'week' },
+  { key: '12m', label: '12M', days: 365, bucket: 'month' },
+]
+
+// ---- one row per day, oldest first ---------------------------------------
+const today = new Date()
+today.setHours(0, 0, 0, 0)
+const rand = mulberry32(20261130)
+
+const days = []
+for (let i = TOTAL_DAYS - 1; i >= 0; i--) {
+  const date = new Date(today.getTime() - i * DAY)
+  const t = (TOTAL_DAYS - i) / TOTAL_DAYS // 0 → 1 across two years
+  const weekday = date.getDay()
+  const weekend = weekday === 0 || weekday === 6 ? 1.18 : 1
+  const season = 1 + 0.16 * Math.sin(((date.getMonth() + 1) / 12) * Math.PI * 2 - 1.2)
+  const holiday = date.getMonth() === 10 && date.getDate() > 20 ? 1.35 : 1 // late-November peak
+  const noise = 0.85 + rand() * 0.3
+
+  const revenue = 3600 * (0.78 + 0.5 * t) * weekend * season * holiday * noise
+  const aov = 54 + rand() * 14
+  const orders = Math.round(revenue / aov)
+  const visitors = Math.round(orders / (0.026 + rand() * 0.012))
+  const onlineShare = 0.5 + t * 0.1 + (rand() - 0.5) * 0.06
+  const marketShare = 0.32 - t * 0.05 + (rand() - 0.5) * 0.05
+
+  days.push({
+    date,
+    revenue,
+    orders,
+    visitors,
+    online: revenue * onlineShare,
+    marketplace: revenue * marketShare,
+    retail: revenue * (1 - onlineShare - marketShare),
+  })
+}
+
+// ---- helpers -------------------------------------------------------------
+const sum = (rows, key) => rows.reduce((a, r) => a + r[key], 0)
+const fmtDay = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const fmtMonth = (d) => d.toLocaleDateString('en-US', { month: 'short' })
+
+function bucketize(rows, bucket) {
+  const size = bucket === 'week' ? 7 : 1
+  if (bucket === 'month') {
+    const groups = new Map()
+    for (const r of rows) {
+      const k = `${r.date.getFullYear()}-${r.date.getMonth()}`
+      if (!groups.has(k)) groups.set(k, [])
+      groups.get(k).push(r)
+    }
+    return [...groups.values()].map((g) => ({ label: fmtMonth(g[0].date), rows: g }))
+  }
+  const out = []
+  for (let i = 0; i < rows.length; i += size) {
+    const g = rows.slice(i, i + size)
+    out.push({ label: fmtDay(g[0].date), rows: g })
+  }
+  return out
+}
+
+const pct = (now, before) => (before ? ((now - before) / before) * 100 : 0)
+
+// ---- the shape the dashboard renders --------------------------------------
+export function getDashboard(rangeKey) {
+  const range = RANGES.find((r) => r.key === rangeKey)
+  const n = range.days
+  const current = days.slice(-n)
+  const previous = days.slice(-2 * n, -n)
+  const lastYear = days.slice(-365 - n, -365)
+
+  const buckets = bucketize(current, range.bucket)
+  const prevBuckets = bucketize(lastYear, range.bucket)
+
+  const series = buckets.map((b, i) => {
+    const prev = prevBuckets[i]?.rows ?? []
+    return {
+      label: b.label,
+      revenue: Math.round(sum(b.rows, 'revenue')),
+      lastYear: Math.round(sum(prev, 'revenue')),
+      orders: sum(b.rows, 'orders'),
+      online: Math.round(sum(b.rows, 'online')),
+      marketplace: Math.round(sum(b.rows, 'marketplace')),
+      retail: Math.round(sum(b.rows, 'retail')),
+      aov: sum(b.rows, 'revenue') / Math.max(1, sum(b.rows, 'orders')),
+      conversion: (sum(b.rows, 'orders') / Math.max(1, sum(b.rows, 'visitors'))) * 100,
+    }
+  })
+
+  const revenue = sum(current, 'revenue')
+  const orders = sum(current, 'orders')
+  const visitors = sum(current, 'visitors')
+  const pRevenue = sum(previous, 'revenue')
+  const pOrders = sum(previous, 'orders')
+  const pVisitors = sum(previous, 'visitors')
+
+  const kpis = [
+    { key: 'revenue', label: 'Revenue', value: revenue, format: 'money', delta: pct(revenue, pRevenue) },
+    { key: 'orders', label: 'Orders', value: orders, format: 'number', delta: pct(orders, pOrders) },
+    { key: 'aov', label: 'Avg. order value', value: revenue / orders, format: 'money2', delta: pct(revenue / orders, pRevenue / pOrders) },
+    { key: 'conversion', label: 'Conversion rate', value: (orders / visitors) * 100, format: 'percent', delta: pct(orders / visitors, pOrders / pVisitors) },
+  ]
+
+  // Deterministic per-range variation for the breakdowns.
+  const r2 = mulberry32(n * 97)
+  const jitter = () => 0.9 + r2() * 0.2
+
+  const categories = [
+    ['Electronics', 0.31], ['Home & Kitchen', 0.22], ['Fashion', 0.18],
+    ['Beauty', 0.12], ['Sports', 0.1], ['Books', 0.07],
+  ].map(([name, share]) => ({ name, revenue: Math.round(revenue * share * jitter()) }))
+    .sort((a, b) => b.revenue - a.revenue)
+
+  const trafficRaw = [
+    ['Organic search', 0.41], ['Social media', 0.27], ['Direct', 0.19], ['Email', 0.13],
+  ].map(([name, share]) => ({ name, visitors: Math.round(visitors * share * jitter()) }))
+  const trafficTotal = trafficRaw.reduce((a, t) => a + t.visitors, 0)
+  const traffic = trafficRaw.map((t) => ({ ...t, share: (t.visitors / trafficTotal) * 100 }))
+
+  // Orders by weekday × 2-hour block.
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  const hourShape = [0.15, 0.08, 0.1, 0.35, 0.7, 0.9, 0.85, 0.8, 0.95, 1, 0.75, 0.4]
+  const perCell = orders / (7 * hourShape.reduce((a, b) => a + b, 0))
+  const heatmap = weekdays.map((day, d) => ({
+    day,
+    cells: hourShape.map((h, i) => ({
+      hour: i * 2,
+      orders: Math.round(perCell * h * (d >= 5 ? 1.25 : 1) * (0.8 + r2() * 0.4)),
+    })),
+  }))
+
+  const products = [
+    ['Wireless Earbuds Pro', 'Electronics', 79],
+    ['Smart Fitness Watch', 'Electronics', 129],
+    ['Ceramic Pour-Over Set', 'Home & Kitchen', 42],
+    ['Linen Overshirt', 'Fashion', 58],
+    ['Vitamin C Serum', 'Beauty', 24],
+  ].map(([name, category, price], i) => {
+    const sold = Math.round((orders * (0.09 - i * 0.012)) * jitter())
+    return { name, category, price, sold, revenue: sold * price }
+  })
+
+  return {
+    range,
+    kpis,
+    series,
+    categories,
+    traffic,
+    trafficTotal,
+    heatmap,
+    products,
+    totals: { revenue, orders, visitors },
+  }
+}
+
+export const recentOrders = [
+  { id: '#10482', customer: 'Ava Thompson', amount: 248.0, status: 'paid', minutes: 4 },
+  { id: '#10481', customer: 'Liam Carter', amount: 79.0, status: 'paid', minutes: 12 },
+  { id: '#10480', customer: 'Sofia Rossi', amount: 132.5, status: 'pending', minutes: 26 },
+  { id: '#10479', customer: 'Noah Kim', amount: 58.0, status: 'paid', minutes: 41 },
+  { id: '#10478', customer: 'Mia Hernández', amount: 24.0, status: 'refunded', minutes: 63 },
+  { id: '#10477', customer: 'Ethan Brooks', amount: 315.9, status: 'paid', minutes: 88 },
+]
