@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  Activity, BarChart3, CheckCircle2, Clock3, DollarSign, Download, LayoutDashboard, Menu, Moon,
-  Package, Percent, Settings, ShoppingBag, ShoppingCart, Sun, Undo2, Users, X,
+  Activity, BarChart3, DollarSign, Download, LayoutDashboard, LogOut, Menu, Moon,
+  Package, Percent, Settings, ShoppingBag, ShoppingCart, Sun, Users, X,
 } from 'lucide-react'
-import { getDashboard, RANGES, recentOrders } from './data.js'
-import { money, money2, number } from './format.js'
+import { RANGES } from './data.js'
+import { fetchDashboard, fetchOrders, usingSampleData } from './api.js'
+import useApi from './useApi.js'
+import useRoute from './useRoute.js'
+import { saveCsv } from './csv.js'
+import { money, money2, number, timeAgo } from './format.js'
+import ApiState from './components/ApiState.jsx'
+import StatusBadge from './components/StatusBadge.jsx'
+import Orders from './pages/Orders.jsx'
+import Login from './pages/Login.jsx'
 import KpiCard from './components/KpiCard.jsx'
 import { CategoryChart, ChannelChart, HeatmapChart, RevenueChart, TrafficChart } from './components/Charts.jsx'
 
@@ -12,9 +20,9 @@ const KPI_ICONS = { revenue: DollarSign, orders: ShoppingCart, aov: ShoppingBag,
 const RANGE_WORDS = { '7d': '7 days', '30d': '30 days', '90d': '90 days', '12m': '12 months' }
 
 const NAV = [
-  { icon: LayoutDashboard, label: 'Overview', active: true },
+  { icon: LayoutDashboard, label: 'Overview', route: 'overview' },
   { icon: BarChart3, label: 'Reports' },
-  { icon: ShoppingCart, label: 'Orders' },
+  { icon: ShoppingCart, label: 'Orders', route: 'orders' },
   { icon: Package, label: 'Products' },
   { icon: Users, label: 'Customers' },
   { icon: Settings, label: 'Settings' },
@@ -35,21 +43,26 @@ function useTheme() {
   return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))]
 }
 
-function downloadCsv(data) {
+function downloadSales(data) {
   const header = ['Period', 'Revenue', 'Last year', 'Orders', 'Online store', 'Marketplace', 'Retail POS']
   const rows = data.series.map((d) => [d.label, d.revenue, d.lastYear, d.orders, d.online, d.marketplace, d.retail])
-  const csv = [header, ...rows].map((r) => r.map((v) => `"${v}"`).join(',')).join('\n')
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `pulse-sales-${data.range.key}.csv` })
-  a.click()
-  URL.revokeObjectURL(url)
+  saveCsv(`pulse-sales-${data.range.key}.csv`, header, rows)
 }
 
 export default function App() {
   const [range, setRange] = useState('30d')
   const [theme, toggleTheme] = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
-  const data = useMemo(() => getDashboard(range), [range])
+  const route = useRoute()
+  const dashboard = useApi(fetchDashboard, range)
+  const orders = useApi(fetchOrders)
+  const data = dashboard.data
+  const monthly = data ? data.totals.revenue * (30 / data.range.days) : 0
+  // While a new range is loading, labels keep describing the data on screen.
+  const shownRange = data?.range.key ?? range
+
+  if (route === 'login') return <Login />
+  const onOrders = route === 'orders'
 
   return (
     <div className="shell">
@@ -60,17 +73,25 @@ export default function App() {
           <button className="icon-btn close-menu" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <nav>
-          {NAV.map(({ icon: Icon, label, active }) => (
-            <a key={label} href="#" className={active ? 'active' : ''} onClick={(e) => e.preventDefault()}>
+          {NAV.map(({ icon: Icon, label, route: target }) => (
+            <a
+              key={label} href={target ? `#/${target}` : '#'}
+              className={target === route ? 'active' : ''}
+              aria-current={target === route ? 'page' : undefined}
+              onClick={(e) => (target ? setMenuOpen(false) : e.preventDefault())}
+            >
               <Icon size={18} /> {label}
             </a>
           ))}
+          <a href="#/login"><LogOut size={18} /> Sign out</a>
         </nav>
-        <div className="sidebar-card">
-          <strong>Monthly goal</strong>
-          <span>{money(data.totals.revenue * (30 / data.range.days))} of $150,000</span>
-          <div className="goal-bar"><span style={{ width: `${Math.min(100, (data.totals.revenue * (30 / data.range.days)) / 1500)}%` }} /></div>
-        </div>
+        {data && (
+          <div className="sidebar-card">
+            <strong>Monthly goal</strong>
+            <span>{money(monthly)} of $150,000</span>
+            <div className="goal-bar"><span style={{ width: `${Math.min(100, monthly / 1500)}%` }} /></div>
+          </div>
+        )}
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
@@ -78,8 +99,8 @@ export default function App() {
         <header className="topbar">
           <button className="icon-btn menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
           <div>
-            <h1>Sales overview</h1>
-            <p className="muted">Store performance for the last {RANGE_WORDS[range]}</p>
+            <h1>{onOrders ? 'Orders' : 'Sales overview'}</h1>
+            <p className="muted">{onOrders ? 'Search, filter and export your orders' : `Store performance for the last ${RANGE_WORDS[shownRange]}`}</p>
           </div>
           <div className="top-actions">
             <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
@@ -89,68 +110,77 @@ export default function App() {
           </div>
         </header>
 
-        {/* One filter row scopes every chart below. */}
-        <div className="filters">
-          <div className="segmented" role="tablist" aria-label="Date range">
-            {RANGES.map((r) => (
-              <button key={r.key} role="tab" aria-selected={range === r.key} className={range === r.key ? 'on' : ''} onClick={() => setRange(r.key)}>
-                {r.label}
-              </button>
-            ))}
-          </div>
-          <button className="btn" onClick={() => downloadCsv(data)}><Download size={16} /> Export CSV</button>
-        </div>
+        {onOrders ? (
+          <>
+            <ApiState {...orders} />
+            {orders.data && <Orders orders={orders.data} />}
+          </>
+        ) : (
+          <>
+            {/* One filter row scopes every chart below. */}
+            <div className="filters">
+              <div className="segmented" role="tablist" aria-label="Date range">
+                {RANGES.map((r) => (
+                  <button key={r.key} role="tab" aria-selected={range === r.key} className={range === r.key ? 'on' : ''} onClick={() => setRange(r.key)}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <button className="btn" disabled={!data} onClick={() => downloadSales(data)}><Download size={16} /> Export CSV</button>
+            </div>
 
-        <section className="kpis">
-          {data.kpis.map((k) => (
-            <KpiCard key={k.key} kpi={k} trend={data.series} icon={KPI_ICONS[k.key]} />
-          ))}
-        </section>
+            <ApiState {...dashboard} />
 
-        <section className="grid">
-          <RevenueChart data={data.series} totals={data.totals} rangeLabel={RANGE_WORDS[range]} />
-          <TrafficChart traffic={data.traffic} total={data.trafficTotal} />
-          <ChannelChart data={data.series} />
-          <CategoryChart categories={data.categories} />
-          <HeatmapChart heatmap={data.heatmap} />
-          <RecentOrders />
-          <TopProducts products={data.products} />
-        </section>
+            {data && (
+              <>
+                <section className="kpis">
+                  {data.kpis.map((k) => (
+                    <KpiCard key={k.key} kpi={k} trend={data.series} icon={KPI_ICONS[k.key]} />
+                  ))}
+                </section>
 
-        <footer className="foot muted">Pulse demo dashboard · sample data · built with React and Recharts</footer>
+                <section className="grid">
+                  <RevenueChart data={data.series} totals={data.totals} rangeLabel={RANGE_WORDS[shownRange]} />
+                  <TrafficChart traffic={data.traffic} total={data.trafficTotal} />
+                  <ChannelChart data={data.series} />
+                  <CategoryChart categories={data.categories} />
+                  <HeatmapChart heatmap={data.heatmap} />
+                  <RecentOrders {...orders} />
+                  <TopProducts products={data.products} />
+                </section>
+              </>
+            )}
+          </>
+        )}
+
+        <footer className="foot muted">Pulse demo dashboard · {usingSampleData ? 'sample data' : 'live API data'} · built with React and Recharts</footer>
       </div>
     </div>
   )
 }
 
-const STATUS = {
-  paid: { label: 'Paid', icon: CheckCircle2 },
-  pending: { label: 'Pending', icon: Clock3 },
-  refunded: { label: 'Refunded', icon: Undo2 },
-}
-
-function RecentOrders() {
+function RecentOrders(state) {
   return (
     <section className="card">
-      <header className="card-head"><div><h2>Recent orders</h2><p className="card-sub">Live from your store</p></div></header>
+      <header className="card-head">
+        <div><h2>Recent orders</h2><p className="card-sub">Latest from your store</p></div>
+        <a className="card-link" href="#/orders">View all</a>
+      </header>
+      <ApiState {...state} />
       <ul className="orders">
-        {recentOrders.map((o) => {
-          const s = STATUS[o.status]
-          const Icon = s.icon
-          return (
-            <li key={o.id}>
-              <span className="order-avatar">{o.customer.split(' ').map((p) => p[0]).join('')}</span>
-              <div className="order-main">
-                <strong>{o.customer}</strong>
-                <span className="muted small">{o.id} · {o.minutes < 60 ? `${o.minutes} min ago` : `${Math.floor(o.minutes / 60)} h ago`}</span>
-              </div>
-              <div className="order-side">
-                <strong className="num">{money2(o.amount)}</strong>
-                <span className={`status ${o.status}`}><Icon size={13} /> {s.label}</span>
-              </div>
-            </li>
-          )
-        })}
+        {(state.data ?? []).slice(0, 6).map((o) => (
+          <li key={o.id}>
+            <span className="order-avatar">{o.customer.split(' ').map((p) => p[0]).join('')}</span>
+            <div className="order-main">
+              <strong>{o.customer}</strong>
+              <span className="muted small">{o.id} · {timeAgo(o.createdAt)}</span>
+            </div>
+            <div className="order-side">
+              <strong className="num">{money2(o.amount)}</strong>
+              <StatusBadge status={o.status} />
+            </div>
+          </li>
+        ))}
       </ul>
     </section>
   )

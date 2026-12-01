@@ -15,6 +15,9 @@ A modern, responsive sales analytics dashboard built with **React** and **Rechar
 - **Recent orders** with status badges and a **best-selling products** table
 - **Date range filter** (7D, 30D, 90D, 12M) that updates every chart at once
 - **Export CSV** of the selected period
+- **Orders page** with search, status and channel filters, sortable columns, pagination and CSV export of the filtered rows
+- **Login screen** (interface only, no real authentication)
+- **REST API support** with loading, error and retry states
 - **Light and dark mode**, remembered between visits
 - **Accessible charts**: every chart has a "show as table" view, legends with values, keyboard-focusable heatmap cells, and a colorblind-checked palette
 - **Responsive** layout with a slide-out menu on phones
@@ -40,4 +43,17 @@ Useful URL options: `?theme=dark` or `?theme=light` to force a theme, and `?stat
 
 ## Data
 
-All numbers are sample data generated in `src/data.js` with a seeded random generator, so the dashboard looks the same on every load. Replace `getDashboard()` with real API calls to connect it to a live store.
+By default the dashboard uses sample data from `src/data.js`, made with a seeded random generator.
+
+To use your own REST API, copy `.env.example` to `.env.local`, set `VITE_API_URL` and restart the dev server. All requests are in `src/api.js`. The API must allow this site through CORS. No authentication header is sent, so add that in `src/api.js` if your API needs it.
+
+| Request | Response |
+|---|---|
+| `GET /dashboard?range=7d\|30d\|90d\|12m` | An object with `kpis`, `series`, `totals`, `categories`, `traffic`, `trafficTotal`, `heatmap` and `products` |
+| `GET /orders` | A list, newest first, of `{ id, customer, amount, status, channel, createdAt }` |
+
+`status` is `paid`, `pending` or `refunded`; `channel` is `online`, `marketplace` or `retail`; `createdAt` is an ISO 8601 date. For the exact shape of each dashboard field, see what `getDashboard()` returns in `src/data.js` (`range` is added by the app).
+
+Orders are filtered, sorted and paged in the browser, which suits small lists. A large store would need the API to do this.
+
+The login screen only checks the form. It does not protect any page or data. Real sign-in needs a backend that checks every request.

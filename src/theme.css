@@ -245,6 +245,56 @@ button { font: inherit; color: inherit; }
 .share { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 .share span { display: block; height: 100%; border-radius: 99px; background: var(--series-1); }
 
+/* ---------- Notices, orders page, login ---------- */
+.btn:disabled, .icon-btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { justify-content: center; background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
+.notice {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 16px;
+  border-radius: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--text-secondary); font-size: 0.9rem;
+}
+.notice span { flex: 1; min-width: 180px; }
+.notice.error { color: var(--crit-text); background: var(--crit-bg); }
+.card-link { color: var(--accent); font-weight: 700; font-size: 0.85rem; text-decoration: none; }
+
+.table-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.table-tools .push { margin-left: auto; }
+.search {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 240px; max-width: 360px; padding: 0 12px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted);
+}
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; padding: 10px 0; font: inherit; font-size: 0.9rem; color: var(--text-primary); }
+.search:focus-within { outline: 2px solid var(--accent); }
+.select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); font: inherit; font-size: 0.88rem; }
+.table-count { margin: 14px 0 16px; }
+.orders-table td { white-space: nowrap; }
+.orders-table .muted { margin: 0; }
+.orders-table th.num, .orders-table td.num { text-align: right; }
+.sort-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit;
+}
+.sort-btn:hover { color: var(--text-primary); }
+.empty { padding: 40px 0; text-align: center; color: var(--text-secondary); }
+.pager { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
+.pager .card-sub { margin: 0 8px 0 0; }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.login-card { width: 100%; max-width: 400px; gap: 18px; padding: 28px; }
+.login-card .brand { padding: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; font-weight: 600; }
+.field input {
+  width: 100%; min-width: 0; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--axis);
+  background: var(--surface); color: var(--text-primary); font: inherit; font-size: 0.95rem;
+}
+.field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field input[aria-invalid='true'] { border-color: var(--crit-text); }
+.field-error { color: var(--crit-text); font-weight: 600; }
+.field-error:empty { display: none; }
+.password { display: flex; gap: 8px; }
+.password .icon-btn { flex: none; height: auto; }
+.login-note { text-align: center; margin: 0; }
+
 .foot { text-align: center; font-size: 0.8rem; margin-top: 28px; }
 
 /* ---------- Responsive ---------- */
@@ -267,6 +317,11 @@ button { font: inherit; color: inherit; }
   .kpis { grid-template-columns: 1fr; }
   .hide-sm { display: none; }
   h1 { font-size: 1.3rem; }
+  .table-tools .select { flex: 1 1 130px; min-width: 0; }
+  .table-tools .push { flex-basis: 100%; justify-content: center; margin-left: 0; }
+  .search { flex-basis: 100%; max-width: none; }
+  .orders-table td:not(.num) { white-space: normal; }
+  .orders-table th, .orders-table td { padding-left: 4px; padding-right: 4px; }
   .topbar .muted { display: none; }
   .segmented button { padding: 7px 12px; }
   .heatmap { grid-template-columns: 34px repeat(12, minmax(0, 1fr)); gap: 3px; }

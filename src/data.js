@@ -178,11 +178,35 @@ export function getDashboard(rangeKey) {
   }
 }
 
-export const recentOrders = [
-  { id: '#10482', customer: 'Ava Thompson', amount: 248.0, status: 'paid', minutes: 4 },
-  { id: '#10481', customer: 'Liam Carter', amount: 79.0, status: 'paid', minutes: 12 },
-  { id: '#10480', customer: 'Sofia Rossi', amount: 132.5, status: 'pending', minutes: 26 },
-  { id: '#10479', customer: 'Noah Kim', amount: 58.0, status: 'paid', minutes: 41 },
-  { id: '#10478', customer: 'Mia Hernández', amount: 24.0, status: 'refunded', minutes: 63 },
-  { id: '#10477', customer: 'Ethan Brooks', amount: 315.9, status: 'paid', minutes: 88 },
+// ---- orders --------------------------------------------------------------
+const STARTED = Date.now()
+const ago = (minutes) => new Date(STARTED - minutes * 60_000).toISOString()
+
+// [id, customer, amount, status, channel, minutes ago]
+const latest = [
+  [10482, 'Ava Thompson', 248.0, 'paid', 'online', 4],
+  [10481, 'Liam Carter', 79.0, 'paid', 'marketplace', 12],
+  [10480, 'Sofia Rossi', 132.5, 'pending', 'online', 26],
+  [10479, 'Noah Kim', 58.0, 'paid', 'retail', 41],
+  [10478, 'Mia Hern\u00e1ndez', 24.0, 'refunded', 'online', 63],
+  [10477, 'Ethan Brooks', 315.9, 'paid', 'marketplace', 88],
 ]
+
+function olderOrders(count) {
+  const r = mulberry32(10476)
+  const pick = (list) => list[Math.floor(r() * list.length)]
+  const first = ['Olivia', 'Lucas', 'Emma', 'Mateo', 'Aisha', 'James', 'Yuki', 'Nora', 'Omar', 'Chloe', 'Ravi', 'Hannah']
+  const last = ['Nguyen', 'Silva', 'Walker', 'Haddad', 'Novak', 'Mensah', 'Tanaka', 'Fischer', 'Costa', 'Ahmed']
+  let minutes = latest[latest.length - 1][5]
+  return Array.from({ length: count }, (_, i) => {
+    minutes += 20 + Math.floor(r() * 160)
+    const roll = r()
+    const status = roll < 0.8 ? 'paid' : roll < 0.92 ? 'pending' : 'refunded'
+    const amount = Math.round((20 + r() * 320) * 100) / 100
+    return [10476 - i, `${pick(first)} ${pick(last)}`, amount, status, pick(CHANNELS).key, minutes]
+  })
+}
+
+export const orders = [...latest, ...olderOrders(58)].map(([id, customer, amount, status, channel, minutes]) => ({
+  id: `#${id}`, customer, amount, status, channel, createdAt: ago(minutes),
+}))
