@@ -1,6 +1,6 @@
 // All data goes through this file. With no VITE_API_URL the dashboard uses the
 // built-in sample data; set it in .env.local to read from a REST API instead.
-import { getDashboard, orders as sampleOrders, RANGES } from './data.js'
+import { catalog, getDashboard, orders as sampleOrders, RANGES } from './data.js'
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 
@@ -40,5 +40,13 @@ export async function fetchOrders(_key, signal) {
   if (usingSampleData) return sampleOrders
   const body = await getJson('/orders', signal)
   if (!Array.isArray(body)) throw new Error('The orders response should be a list. See the README for the format.')
+  return body
+}
+
+// GET /products
+export async function fetchProducts(_key, signal) {
+  if (usingSampleData) return catalog
+  const body = await getJson('/products', signal)
+  if (!Array.isArray(body)) throw new Error('The products response should be a list. See the README for the format.')
   return body
 }

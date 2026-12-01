@@ -2,6 +2,8 @@
 
 A modern, responsive sales analytics dashboard built with **React** and **Recharts**, with light and dark themes.
 
+**[Open the live demo](https://gazitanvirahmed.github.io/pulse-dashboard/)** (sample data)
+
 ![Pulse dashboard, light mode](docs/screenshots/light.png)
 
 ## Features
@@ -16,6 +18,10 @@ A modern, responsive sales analytics dashboard built with **React** and **Rechar
 - **Date range filter** (7D, 30D, 90D, 12M) that updates every chart at once
 - **Export CSV** of the selected period
 - **Orders page** with search, status and channel filters, sortable columns, pagination and CSV export of the filtered rows
+- **Reports page** with summary figures, an orders chart and a period-by-period table compared with last year
+- **Products page** with search, category and low-stock filters, sorting and CSV export
+- **Customers page** built from the orders, with order count and paid total
+- **Settings page** for the theme and the monthly sales goal, saved in the browser
 - **Login screen** (interface only, no real authentication)
 - **REST API support** with loading, error and retry states
 - **Light and dark mode**, remembered between visits
@@ -50,6 +56,7 @@ To use your own REST API, copy `.env.example` to `.env.local`, set `VITE_API_URL
 | Request | Response |
 |---|---|
 | `GET /dashboard?range=7d\|30d\|90d\|12m` | An object with `kpis`, `series`, `totals`, `categories`, `traffic`, `trafficTotal`, `heatmap` and `products` |
+| `GET /products` | A list of `{ name, category, price, stock, sold }`, with `sold` counted over the last 30 days |
 | `GET /orders` | A list, newest first, of `{ id, customer, amount, status, channel, createdAt }` |
 
 `status` is `paid`, `pending` or `refunded`; `channel` is `online`, `marketplace` or `retail`; `createdAt` is an ISO 8601 date. For the exact shape of each dashboard field, see what `getDashboard()` returns in `src/data.js` (`range` is added by the app).

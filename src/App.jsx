@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
   Activity, BarChart3, DollarSign, Download, LayoutDashboard, LogOut, Menu, Moon,
-  Package, Percent, Settings, ShoppingBag, ShoppingCart, Sun, Users, X,
+  Package, Percent, Settings as SettingsIcon, ShoppingBag, ShoppingCart, Sun, Users, X,
 } from 'lucide-react'
 import { RANGES } from './data.js'
-import { fetchDashboard, fetchOrders, usingSampleData } from './api.js'
+import { fetchDashboard, fetchOrders, fetchProducts, usingSampleData } from './api.js'
+import useGoal from './useGoal.js'
 import useApi from './useApi.js'
 import useRoute from './useRoute.js'
 import { saveCsv } from './csv.js'
@@ -12,6 +13,10 @@ import { money, money2, number, timeAgo } from './format.js'
 import ApiState from './components/ApiState.jsx'
 import StatusBadge from './components/StatusBadge.jsx'
 import Orders from './pages/Orders.jsx'
+import Reports from './pages/Reports.jsx'
+import Products from './pages/Products.jsx'
+import Customers from './pages/Customers.jsx'
+import Settings from './pages/Settings.jsx'
 import Login from './pages/Login.jsx'
 import KpiCard from './components/KpiCard.jsx'
 import { CategoryChart, ChannelChart, HeatmapChart, RevenueChart, TrafficChart } from './components/Charts.jsx'
@@ -21,12 +26,21 @@ const RANGE_WORDS = { '7d': '7 days', '30d': '30 days', '90d': '90 days', '12m':
 
 const NAV = [
   { icon: LayoutDashboard, label: 'Overview', route: 'overview' },
-  { icon: BarChart3, label: 'Reports' },
+  { icon: BarChart3, label: 'Reports', route: 'reports' },
   { icon: ShoppingCart, label: 'Orders', route: 'orders' },
-  { icon: Package, label: 'Products' },
-  { icon: Users, label: 'Customers' },
-  { icon: Settings, label: 'Settings' },
+  { icon: Package, label: 'Products', route: 'products' },
+  { icon: Users, label: 'Customers', route: 'customers' },
+  { icon: SettingsIcon, label: 'Settings', route: 'settings' },
 ]
+
+const TITLES = {
+  overview: ['Sales overview'],
+  reports: ['Reports'],
+  orders: ['Orders', 'Search, filter and export your orders'],
+  products: ['Products', 'Stock and sales for every product'],
+  customers: ['Customers', 'Who buys from your store'],
+  settings: ['Settings', 'Make the dashboard yours'],
+}
 
 function useTheme() {
   const [theme, setTheme] = useState(() => {
@@ -40,7 +54,7 @@ function useTheme() {
     document.documentElement.dataset.theme = theme
     try { localStorage.setItem('pulse-theme', theme) } catch { /* ignore */ }
   }, [theme])
-  return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))]
+  return [theme, setTheme]
 }
 
 function downloadSales(data) {
@@ -51,18 +65,22 @@ function downloadSales(data) {
 
 export default function App() {
   const [range, setRange] = useState('30d')
-  const [theme, toggleTheme] = useTheme()
+  const [theme, setTheme] = useTheme()
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
+  const [goal, setGoal] = useGoal()
   const [menuOpen, setMenuOpen] = useState(false)
   const route = useRoute()
   const dashboard = useApi(fetchDashboard, range)
   const orders = useApi(fetchOrders)
+  const products = useApi(fetchProducts)
   const data = dashboard.data
   const monthly = data ? data.totals.revenue * (30 / data.range.days) : 0
   // While a new range is loading, labels keep describing the data on screen.
   const shownRange = data?.range.key ?? range
 
   if (route === 'login') return <Login />
-  const onOrders = route === 'orders'
+  const [title, subtitle = `Store performance for the last ${RANGE_WORDS[shownRange]}`] = TITLES[route]
+  const usesRange = route === 'overview' || route === 'reports'
 
   return (
     <div className="shell">
@@ -75,10 +93,10 @@ export default function App() {
         <nav>
           {NAV.map(({ icon: Icon, label, route: target }) => (
             <a
-              key={label} href={target ? `#/${target}` : '#'}
+              key={label} href={`#/${target}`}
               className={target === route ? 'active' : ''}
               aria-current={target === route ? 'page' : undefined}
-              onClick={(e) => (target ? setMenuOpen(false) : e.preventDefault())}
+              onClick={() => setMenuOpen(false)}
             >
               <Icon size={18} /> {label}
             </a>
@@ -88,8 +106,8 @@ export default function App() {
         {data && (
           <div className="sidebar-card">
             <strong>Monthly goal</strong>
-            <span>{money(monthly)} of $150,000</span>
-            <div className="goal-bar"><span style={{ width: `${Math.min(100, monthly / 1500)}%` }} /></div>
+            <span>{money(monthly)} of {money(goal)}</span>
+            <div className="goal-bar"><span style={{ width: `${Math.min(100, (monthly / goal) * 100)}%` }} /></div>
           </div>
         )}
       </aside>
@@ -99,8 +117,8 @@ export default function App() {
         <header className="topbar">
           <button className="icon-btn menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
           <div>
-            <h1>{onOrders ? 'Orders' : 'Sales overview'}</h1>
-            <p className="muted">{onOrders ? 'Search, filter and export your orders' : `Store performance for the last ${RANGE_WORDS[shownRange]}`}</p>
+            <h1>{title}</h1>
+            <p className="muted">{subtitle}</p>
           </div>
           <div className="top-actions">
             <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
@@ -110,14 +128,9 @@ export default function App() {
           </div>
         </header>
 
-        {onOrders ? (
+        {/* One filter row scopes every chart below. */}
+        {usesRange && (
           <>
-            <ApiState {...orders} />
-            {orders.data && <Orders orders={orders.data} />}
-          </>
-        ) : (
-          <>
-            {/* One filter row scopes every chart below. */}
             <div className="filters">
               <div className="segmented" role="tablist" aria-label="Date range">
                 {RANGES.map((r) => (
@@ -128,34 +141,48 @@ export default function App() {
               </div>
               <button className="btn" disabled={!data} onClick={() => downloadSales(data)}><Download size={16} /> Export CSV</button>
             </div>
-
             <ApiState {...dashboard} />
-
-            {data && (
-              <>
-                <section className="kpis">
-                  {data.kpis.map((k) => (
-                    <KpiCard key={k.key} kpi={k} trend={data.series} icon={KPI_ICONS[k.key]} />
-                  ))}
-                </section>
-
-                <section className="grid">
-                  <RevenueChart data={data.series} totals={data.totals} rangeLabel={RANGE_WORDS[shownRange]} />
-                  <TrafficChart traffic={data.traffic} total={data.trafficTotal} />
-                  <ChannelChart data={data.series} />
-                  <CategoryChart categories={data.categories} />
-                  <HeatmapChart heatmap={data.heatmap} />
-                  <RecentOrders {...orders} />
-                  <TopProducts products={data.products} />
-                </section>
-              </>
-            )}
           </>
         )}
+
+        {route === 'overview' && data && (
+          <>
+            <section className="kpis">
+              {data.kpis.map((k) => (
+                <KpiCard key={k.key} kpi={k} trend={data.series} icon={KPI_ICONS[k.key]} />
+              ))}
+            </section>
+
+            <section className="grid">
+              <RevenueChart data={data.series} totals={data.totals} rangeLabel={RANGE_WORDS[shownRange]} />
+              <TrafficChart traffic={data.traffic} total={data.trafficTotal} />
+              <ChannelChart data={data.series} />
+              <CategoryChart categories={data.categories} />
+              <HeatmapChart heatmap={data.heatmap} />
+              <RecentOrders {...orders} />
+              <TopProducts products={data.products} />
+            </section>
+          </>
+        )}
+        {route === 'reports' && data && <Reports data={data} />}
+        {route === 'orders' && <ListPage state={orders}>{(list) => <Orders orders={list} />}</ListPage>}
+        {route === 'products' && <ListPage state={products}>{(list) => <Products products={list} />}</ListPage>}
+        {route === 'customers' && <ListPage state={orders}>{(list) => <Customers orders={list} />}</ListPage>}
+        {route === 'settings' && <Settings theme={theme} setTheme={setTheme} goal={goal} setGoal={setGoal} />}
 
         <footer className="foot muted">Pulse demo dashboard · {usingSampleData ? 'sample data' : 'live API data'} · built with React and Recharts</footer>
       </div>
     </div>
+  )
+}
+
+// Loading and error messages, then the page once its list has arrived.
+function ListPage({ state, children }) {
+  return (
+    <>
+      <ApiState {...state} />
+      {state.data && children(state.data)}
+    </>
   )
 }
 

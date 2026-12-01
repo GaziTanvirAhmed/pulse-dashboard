@@ -63,7 +63,7 @@ for (let i = TOTAL_DAYS - 1; i >= 0; i--) {
 // ---- helpers -------------------------------------------------------------
 const sum = (rows, key) => rows.reduce((a, r) => a + r[key], 0)
 const fmtDay = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const fmtMonth = (d) => d.toLocaleDateString('en-US', { month: 'short' })
+const fmtMonth = (d) => `${d.toLocaleDateString('en-US', { month: 'short' })} '${String(d.getFullYear()).slice(-2)}`
 
 function bucketize(rows, bucket) {
   const size = bucket === 'week' ? 7 : 1
@@ -197,16 +197,53 @@ function olderOrders(count) {
   const pick = (list) => list[Math.floor(r() * list.length)]
   const first = ['Olivia', 'Lucas', 'Emma', 'Mateo', 'Aisha', 'James', 'Yuki', 'Nora', 'Omar', 'Chloe', 'Ravi', 'Hannah']
   const last = ['Nguyen', 'Silva', 'Walker', 'Haddad', 'Novak', 'Mensah', 'Tanaka', 'Fischer', 'Costa', 'Ahmed']
+  // A fixed group of shoppers, so that some customers order more than once.
+  const shoppers = [
+    ...latest.map((row) => row[1]),
+    ...Array.from({ length: 22 }, (_, i) => `${first[i % first.length]} ${last[(i * 3) % last.length]}`),
+  ]
   let minutes = latest[latest.length - 1][5]
   return Array.from({ length: count }, (_, i) => {
     minutes += 20 + Math.floor(r() * 160)
     const roll = r()
     const status = roll < 0.8 ? 'paid' : roll < 0.92 ? 'pending' : 'refunded'
     const amount = Math.round((20 + r() * 320) * 100) / 100
-    return [10476 - i, `${pick(first)} ${pick(last)}`, amount, status, pick(CHANNELS).key, minutes]
+    return [10476 - i, pick(shoppers), amount, status, pick(CHANNELS).key, minutes]
   })
 }
 
 export const orders = [...latest, ...olderOrders(58)].map(([id, customer, amount, status, channel, minutes]) => ({
   id: `#${id}`, customer, amount, status, channel, createdAt: ago(minutes),
 }))
+
+// ---- product catalog (sales are for the last 30 days) ---------------------
+function buildCatalog() {
+  // The five best sellers are the same ones the overview shows.
+  const top = getDashboard('30d').products
+  const topStock = [142, 87, 16, 64, 203]
+  const floor = Math.min(...top.map((p) => p.sold))
+  const r = mulberry32(5150)
+  const others = [
+    ['USB-C Charging Hub', 'Electronics', 34, 58],
+    ['Bluetooth Mini Speaker', 'Electronics', 45, 0],
+    ['Cast Iron Skillet', 'Home & Kitchen', 38, 41],
+    ['Bamboo Cutting Board', 'Home & Kitchen', 22, 120],
+    ['Scented Soy Candle', 'Home & Kitchen', 18, 9],
+    ['Everyday Canvas Tote', 'Fashion', 26, 175],
+    ['Merino Wool Socks', 'Fashion', 16, 12],
+    ['Classic Denim Jacket', 'Fashion', 74, 33],
+    ['Daily SPF 50 Lotion', 'Beauty', 21, 96],
+    ['Rosewater Face Mist', 'Beauty', 14, 52],
+    ['Non-Slip Yoga Mat', 'Sports', 32, 71],
+    ['Insulated Water Bottle', 'Sports', 25, 18],
+    ['Adjustable Jump Rope', 'Sports', 12, 140],
+    ['The Habit Journal', 'Books', 19, 88],
+    ['Weeknight Cookbook', 'Books', 29, 0],
+  ].map(([name, category, price, stock]) => ({ name, category, price, stock, sold: Math.round(floor * (0.15 + r() * 0.7)) }))
+  return [
+    ...top.map(({ name, category, price, sold }, i) => ({ name, category, price, sold, stock: topStock[i] })),
+    ...others,
+  ]
+}
+
+export const catalog = buildCatalog()
